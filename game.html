@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <title>VOID SHIFT</title>
 <meta name="claude:search" content="VOID SHIFT is a 3D endless space survival arcade game. Pilot a spacecraft from a third-person chase camera, dodge asteroids and energy barriers, collect energy fragments, and use Phase Shift, Energy Shield and Overdrive. Works with keyboard or touch drag, in the spirit of endless runners set in deep space.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; worker-src blob:; object-src 'none'; base-uri 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 
 <style>
@@ -552,7 +553,7 @@ if(loadedSave){['frag','best','ship','cur','shipSetVersion'].forEach(k=>{if(k in
  if(save.shipSetVersion!==2){const oldOwn=Array.isArray(save.own)?save.own:[];save.own=[!!oldOwn[0],!!oldOwn[3],!!oldOwn[4],!!oldOwn[5]];
   const oldShip=Number(save.ship)||0;save.ship=({0:0,3:1,4:2,5:3})[oldShip]??0;save.shipSetVersion=2;}
  save.own=Array.isArray(save.own)?save.own.slice(0,4):[true,false,false,false];while(save.own.length<4)save.own.push(false);
- save.ship=Math.max(0,Math.min(SH.length-1,Number(save.ship)||0));save.own[0]=true;save.own=save.own.map(Boolean);save.frag=Math.max(0,Math.floor(Number(save.frag))||0);save.best=Math.max(0,Math.floor(Number(save.best))||0);save.cur=!!save.cur;
+ save.ship=Math.max(0,Math.min(SH.length-1,Number(save.ship)||0));save.own[0]=true;save.own=save.own.map(Boolean);save.frag=Math.min(1e9,Math.max(0,Math.floor(Number(save.frag))||0));save.best=Math.min(1e9,Math.max(0,Math.floor(Number(save.best))||0));save.cur=!!save.cur;
 const persist=q=>{let raw=null;try{raw=JSON.stringify(save)}catch(e){}
   if(raw){try{localStorage.setItem('voidshift',raw)}catch(e){}
     try{localStorage.setItem('voidshift-backup',raw)}catch(e){}}
@@ -935,7 +936,7 @@ function stars(dt){const a=sg.attributes.position.array,v=S.speed*.5;
 function ov(h,p,play){$('h').textContent=h;$('p').textContent=p;$('menu').hidden=false;$('sel').hidden=play;$('bank').hidden=play;
   document.body.classList.toggle('over',S.state=='over');
   $('hud').hidden=true; /* HUD never shows over menu / pause / results */
-  $('bank').innerHTML='Fragments banked <b>'+save.frag+' \u25C6</b> &middot; Best score <b>'+save.best+'</b>';
+  $('bank').textContent='Fragments banked '+save.frag+' \u25C6 \u00B7 Best score '+save.best;
   if(window.__menuChrome)window.__menuChrome()}
 function shipUI(){const i=save.ship,own=save.own[i];$('sn').textContent=SH[i].n;
   $('shipState').textContent=own?'Unlocked':'Locked';
@@ -1214,8 +1215,8 @@ ccUI();requestAnimationFrame(loop);loadModels();
    try{
      const j=JSON.parse(decodeURIComponent(escape(atob($('saveCode').value.trim()))));
      if(typeof j!=='object'||!j)throw 0;
-     save.frag=Math.max(0,Math.floor(Number(j.frag))||0);
-     save.best=Math.max(0,Math.floor(Number(j.best))||0);
+     save.frag=Math.min(1e9,Math.max(0,Math.floor(Number(j.frag))||0));
+     save.best=Math.min(1e9,Math.max(0,Math.floor(Number(j.best))||0));
      if(Array.isArray(j.own))save.own=j.own.slice(0,SH.length).map(Boolean);
      while(save.own.length<SH.length)save.own.push(false);
      save.own[0]=true;
@@ -1310,7 +1311,7 @@ ccUI();requestAnimationFrame(loop);loadModels();
    try{localStorage.removeItem('voidshift');localStorage.removeItem('voidshift-backup')}catch(e){}
    Object.assign(save,{frag:0,best:0,ship:0,own:[true,false,false,false],cur:false});
    persist();ccUI();shipUI();window.__garageUI();
-   $('bank').innerHTML='Fragments banked <b>0 ◆</b> &middot; Best score <b>0</b>';
+   $('bank').textContent='Fragments banked 0 \u25C6 \u00B7 Best score 0';
    wipe.textContent='Saved data deleted';wipe.disabled=true;wipe.classList.remove('armed');
    refreshData();window.__toast('Saved data deleted');
    ov('VOID SHIFT','Beyond the last light.',false);
