@@ -175,7 +175,7 @@ const PRIV=[
 ['Game progress and local storage','Your fragments, best score, unlocked and selected ships, control preference, sound, volume and graphics settings are saved only in your browser local storage on your device, including a backup copy. They are not sent to us. You can export, import or delete this data at any time in the game side menu under Game data, or by clearing site data in your browser. Essential storage also remembers your cookie choice and colour-mode choice.'],
 ['Cookies and similar technologies','Essential storage is always used because the site cannot remember your choices without it. Optional advertising cookies or identifiers are used only if advertising is enabled and, where the law requires consent (including the EEA, UK and Switzerland), only after you accept through a consent tool. You can change or withdraw consent at any time via Cookie Settings in the footer.'],
 ['Advertising (Google AdSense)','We may show ads through Google AdSense. Google and its partners may use cookies and device identifiers to serve, personalise where permitted, measure and protect ads. For visitors in the EEA, UK and Switzerland, personalised ads are served only through a Google-certified consent management platform integrated with the IAB Transparency and Consent Framework, as Google requires; without consent, only non-personalised or limited ads may be shown where supported. Learn how Google uses data at policies.google.com/technologies/partner-sites and manage your ad settings at adssettings.google.com.'],
-['Analytics','No analytics service is currently enabled. If we add one, we will update this policy first and obtain consent where required.'],
+['Analytics','We use GoatCounter, a privacy-friendly visitor counter that does not use cookies and does not track you across websites. It records aggregate statistics such as page views, referring sites, browser type and country, so we can understand how many people play VOID SHIFT. No advertising profiles are built from this data.'],
 ['Legal bases','Where the GDPR, UK GDPR or similar laws apply, we rely on: your consent for optional advertising cookies and personalised ads; our legitimate interests in operating, securing and improving a free game; and legal obligations where applicable. You may withdraw consent at any time without affecting earlier processing.'],
 ['How data is shared','We do not sell personal data for money. Data may be processed by our hosting provider, by Google and advertising partners when ads are enabled and permitted, and disclosed to authorities where legally required. Some US state laws define certain advertising cookie use as a sale or sharing for cross-context behavioural advertising; where that applies, you can opt out via Cookie Settings (reject optional cookies) and we honour Global Privacy Control signals where technically supported by our consent tool.'],
 ['International transfers','Our host and advertising partners may process data in countries other than yours, including the United States and the European Union. Where required, transfers rely on recognised safeguards such as standard contractual clauses or adequacy decisions.'],
@@ -432,7 +432,7 @@ function App(){
  <${Modal} title="Cookie settings" open=${modal==='cookies'} onClose=${()=>setModal(null)}>
   <div className="opt"><div><strong>Essential</strong><p>Stores your cookie and colour-mode choices. Always on.</p></div><input type="checkbox" checked disabled aria-label="Essential, always on"/></div>
   <div className="opt"><div><strong>Advertising</strong><p>Lets Google AdSense and partners use cookies or identifiers to show and measure ads.</p></div><input type="checkbox" checked=${ca} onChange=${e=>setCa(e.target.checked)} aria-label="Advertising"/></div>
-  <div className="opt"><div><strong>Analytics</strong><p>Not currently used. Reserved for future use.</p></div><input type="checkbox" checked=${cn} onChange=${e=>setCn(e.target.checked)} aria-label="Analytics"/></div>
+  <div className="opt"><div><strong>Analytics</strong><p>Privacy-friendly visitor counting (GoatCounter). No cookies, no cross-site tracking.</p></div><input type="checkbox" checked=${cn} onChange=${e=>setCn(e.target.checked)} aria-label="Analytics"/></div>
   <div className="row" style=${{marginTop:20}}><button className="btn" onClick=${()=>decide(ca,cn)}>Save choices</button></div>
  <//>
  <${Modal} title="Privacy policy" open=${modal==='privacy'} onClose=${()=>setModal(null)}><${Doc} rows=${PRIV} note="Written for players worldwide, covering the GDPR and UK GDPR, ePrivacy rules, US state privacy laws, Brazil LGPD, Canada PIPEDA, Australia Privacy Act and Pakistani law. Last updated: 20 December 2026."/><//>
@@ -441,5 +441,6 @@ function App(){
 }
 ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
 </script>
+<script data-goatcounter="https://voidshift.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>
