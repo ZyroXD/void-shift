@@ -469,9 +469,10 @@ return{set(p,m){tar=Math.max(tar,p);if(m)$('lds').textContent=m},done(){tar=1}}}
           <option value="high">High</option><option value="balanced">Balanced</option><option value="low">Low</option>
         </select></div>
       <div class="drow"><span>Steering</span><button id="cc"></button></div>
+      <div class="drow"><span>Cursor sensitivity<small>Cursor and drag steering speed</small></span><span class="sensWrap"><input id="sens" type="range" min="50" max="200" step="5" value="100" aria-label="Cursor sensitivity"><b id="sensVal">1.0x</b></span></div>
     </section>
     <section class="dsec"><h3>How to play</h3>
-      <p id="help">Steer with WASD or arrow keys, drag on touch, or switch to cursor control (key C): the ship follows the mouse, left click is phase shift and right click is overdrive. Space is phase shift, Shift is overdrive, P pauses. Every wave leaves one safe lane &mdash; read the gaps early. Near misses build your combo; fragments unlock new ships in the garage.</p>
+      <p id="help">Steer with WASD or arrow keys, drag on touch, or switch to cursor control (key C): the ship follows the mouse, left click is phase shift and right click is overdrive. Space is phase shift, Shift is overdrive, P pauses. Adjust cursor sensitivity in Settings if steering feels too slow or too sharp. Every wave leaves one safe lane &mdash; read the gaps early. Near misses build your combo; fragments unlock new ships in the garage.</p>
     </section>
     <section class="dsec"><h3>About</h3>
       <div id="lg"><button data-i="about">About the game</button><button data-i="privacy">Privacy Policy</button><button data-i="terms">Terms of Service</button></div>
@@ -673,16 +674,38 @@ function parseModel(buf){const jl=new DataView(buf).getUint32(0,true),H=JSON.par
     const m=new THREE.Mesh(g,mats[p.m]);m.scale.set(H.h[0],H.h[1],H.h[2]);m.position.set(H.c[0],H.c[1],H.c[2]);root.add(m)});
   return {root,H}}
 // centre each model, scale it to ship size and turn it to face forward (-z)
-async function loadModels(){const L=[['blt','g1',2.8,2,Math.PI],['fig','g2',2.6,2,Math.PI],['crg','g3',2.7,0,Math.PI/2],['hvy','g4',2.9,0,Math.PI/2]],MSG=['Decoding hull plating','Forging engine cores','Calibrating the phase drive','Charging the shield matrix'];let n=0;
- for(const [k,id,len,ax,rot] of L){LD.set(.06+.6*n/4,MSG[n]);await wait(70);try{
-  const el=$(id);if(!el.textContent.trim())el.textContent=await(await fetch('models/'+id+'.txt')).text();
-  const r=parseModel(b64(id)),H=r.H,s=len/(H.h[ax]*2),cy=k=='fig'?-.3:H.c[1];
-  r.root.position.set(-H.c[0],-cy,-H.c[2]);const p=new THREE.Group();p.add(r.root);p.scale.setScalar(s);p.rotation.y=rot;
-  const w=new THREE.Group();w.add(p);w.userData={w:H.h[ax?0:2]*2*s,tz:len/2};MOD[k]=w;$(id).textContent='';
-  if(S.state!='play'&&SH[save.ship].g==k)setShip()}catch(e){console.warn(e);$('st').textContent='Ship model '+k+' could not load ('+e.message+'). Using built-in ships.'}
-  n++;LD.set(.06+.6*n/4)}
- LD.set(.72,'Rendering textures');const t0=performance.now();while(texD<texN&&performance.now()-t0<2500)await wait(80);
- LD.set(.9,'Mapping the sectors');await wait(350);LD.set(1);LD.done()}
+/* Lazy ship loading: only the selected ship blocks the menu. The other three models stream in afterwards,
+   in the background, and swap in when ready. ensureModel(i) prioritises a
+   ship the player browses to in the garage or tries to launch with. */
+const MODEL_DEFS=[['blt','g1',2.8,2,Math.PI],['fig','g2',2.6,2,Math.PI],['crg','g3',2.7,0,Math.PI/2],['hvy','g4',2.9,0,Math.PI/2]];
+const modelPromises={},modelFailed={};
+async function loadOneModel(i){
+  const [k,id,len,ax,rot]=MODEL_DEFS[i];
+  try{
+    const el=$(id);if(!el.textContent.trim())el.textContent=await(await fetch('models/'+id+'.txt')).text();
+    const r=parseModel(b64(id)),H=r.H,sc2=len/(H.h[ax]*2),cy=k=='fig'?-.3:H.c[1];
+    r.root.position.set(-H.c[0],-cy,-H.c[2]);const pp=new THREE.Group();pp.add(r.root);pp.scale.setScalar(sc2);pp.rotation.y=rot;
+    const w=new THREE.Group();w.add(pp);w.userData={w:H.h[ax?0:2]*2*sc2,tz:len/2};MOD[k]=w;$(id).textContent='';
+    if(S.state!='play'&&SH[save.ship].g==k){setShip();if(window.__garageUI)window.__garageUI()}
+  }catch(e){modelFailed[k]=true;console.warn(e);const st=$('st');if(st)st.textContent='Ship model '+k+' could not load ('+e.message+'). Using built-in ships.'}
+  return MOD[k]||null}
+function ensureModel(i){
+  const k=SH[i].g;
+  if(MOD[k])return Promise.resolve(MOD[k]);
+  if(!modelPromises[k])modelPromises[k]=loadOneModel(i);
+  return modelPromises[k]}
+window.__ensureModel=ensureModel;
+window.__modelReady=function(i){return !!MOD[SH[i].g]||!!modelFailed[SH[i].g]};
+async function loadModels(){
+  LD.set(.15,'Decoding your ship');
+  await ensureModel(save.ship);
+  /* brief texture grace for the selected ship only — never block the menu long */
+  LD.set(.85,'Rendering textures');const t0=performance.now();
+  while(texD<texN&&performance.now()-t0<700)await wait(60);
+  LD.set(.95,'Mapping the sectors');await wait(120);
+  LD.set(1);LD.done()
+  /* background: remaining ships, one at a time, after the menu is live */
+  for(let i=0;i<SH.length;i++){if(MOD[SH[i].g])continue;await wait(500);await ensureModel(i)}}
 let ENG=[.87,.71,.70];const AMB=[.98,.89,.85],PN=1100,pp=new Float32Array(PN*3),pc=new Float32Array(PN*3),pv=new Float32Array(PN*3),pr=new Float32Array(PN*3),pl=new Float32Array(PN),pm=new Float32Array(PN),pz=new Float32Array(PN),ps=new Float32Array(PN);let pi=0;
 for(let i=0;i<PN;i++)pp[i*3+1]=-999;
 const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.BufferAttribute(pp,3));pg.setAttribute('pcol',new THREE.BufferAttribute(pc,3));pg.setAttribute('psize',new THREE.BufferAttribute(ps,1));
@@ -804,6 +827,7 @@ function upd(dt){
       if(!haz){if(dist<it.r+.5)collect(it)}else if(dist<it.r+.55)hit(it)}
     else if(z>1+w&&haz&&!it.n){it.n=1;
       if(S.phT<=0&&S.inv<=0&&dist<it.r+1.7){S.combo++;S.score+=50*mult;beep(990,.08,'square',.04)}}}
+  try{window.__onbTick&&window.__onbTick(items)}catch(e){}
   ringUpd(dt);
   // visuals
   S.intro=Math.max(0,S.intro-dt);const iz=S.intro>0?Math.pow(S.intro/1.2,2)*14:0;
@@ -946,15 +970,22 @@ function shipUI(){const i=save.ship,own=save.own[i];$('sn').textContent=SH[i].n;
   else{bar.style.width=Math.min(100,save.frag/COST[i]*100)+'%';
    hint.textContent=Math.max(0,COST[i]-save.frag)+' more fragments to unlock '+SH[i].n+'.'}}
  if(window.__garageUI)window.__garageUI();
- setShip()}
-function start(){items.forEach(i=>{sc.remove(i.m);if(i.hz)i.m.material.dispose()});items=[];clearDebris();$('fl').className='';$('dd').className='';wr.visible=false;SL.intensity=1.6;SL.distance=26;
+ setShip();
+ if(!MOD[SH[i].g]&&!modelFailed[SH[i].g]){const hint2=$('shiphint');if(hint2)hint2.textContent='Loading '+SH[i].n+' model\u2026';
+   $('shipState').textContent='Loading\u2026';
+   ensureModel(i).then(()=>{if(MOD[SH[i].g]&&save.ship==i&&S.state!='play')shipUI()})}}
+function start(){
+  if(!MOD[SH[save.ship].g]&&!modelFailed[SH[save.ship].g]){if(window.__starting)return;window.__starting=true;
+    try{window.__toast&&window.__toast('Loading your ship\u2026')}catch(e){}
+    ensureModel(save.ship).then(()=>{window.__starting=false;if(S.state!='play')start()});return}
+  try{window.__onb&&window.__onb()}catch(e){}items.forEach(i=>{sc.remove(i.m);if(i.hz)i.m.material.dispose()});items=[];clearDebris();$('fl').className='';$('dd').className='';wr.visible=false;SL.intensity=1.6;SL.distance=26;
   Object.assign(S,{state:'play',intro:1.2,warp:0,score:0,combo:0,runFrag:0,dist:0,speed:30,sector:0,shield:S.mode==2?0:1,od:0,odT:0,phT:0,phCD:0,inv:0,shake:0,mt:0,acc:-55,wr:0,win:0,boom:0,gap:60,vx:0,vy:0,touch:0});
   sx=sy=tx=ty=0;cx=2;cy=1;wv=0;ovQ.identity();ovVX=ovVY=0;document.body.classList.remove('over');setShip();ship.rotation.set(0,0,0);ship.scale.set(1,1,1);ship.position.set(0,0,0);$('menu').hidden=true;$('hud').hidden=false;if(window.__closePanels)window.__closePanels();banner(1,SEC[0]);beep(440,.3,'triangle');engStart()}
 const gD=new THREE.BoxGeometry(1,1,1);let debris=[];
 function clearDebris(){debris.forEach(d=>{sc.remove(d.m);d.m.material.dispose()});debris=[]}
 function ringUpd(d){if(S.wr>0){S.wr=Math.max(0,S.wr-d*1.1);const k=1-S.wr;wr.visible=true;wr.position.set(sx*.6,sy*.6,-16);wr.scale.setScalar(1.5+k*k*34);wr.material.opacity=Math.sin(Math.PI*Math.min(1,k*1.15))*.55}else wr.visible=false}
 // a run ends in a short cinematic: explosion and slow motion on a loss, a warp-away on a win, then the results screen
-function end(win){if(S.state!='play')return;
+function end(win){if(S.state!='play')return;try{window.__onbStop&&window.__onbStop()}catch(e){}
   const g=S.runFrag,b=(S.dist/60|0)+S.sector*10,nb=(S.score|0)>save.best;
   save.frag+=g+b;save.best=Math.max(save.best,S.score|0);persist();
   S.res={g,b,nb,win};S.win=win;S.state='dying';engStop();S.dy=0;S.b2=S.b3=S.fin=0;S.boom=0;$('hud').hidden=true;trails.forEach(t=>t.visible=false);
@@ -1012,7 +1043,7 @@ function fin(){const r=S.res,v=S.score|0,dist=S.dist|0;S.state='over';wr.visible
   const t0=performance.now(),p=$('p');(function f(){const k=Math.min(1,(performance.now()-t0)/900),e=1-Math.pow(1-k,3);
     p.textContent='Score '+Math.round(v*e)+(r.nb?'  \u2605 New best':'')+'\nFragments +'+r.g+'  (+'+r.b+' flight bonus)\nDistance '+dist+' m';if(k<1&&S.state=='over')requestAnimationFrame(f)})()}
 function pause(){
-  if(S.state=='play'){S.state='pause';$('hud').hidden=true;$('menu').hidden=true;
+  if(S.state=='play'){try{window.__onbStop&&window.__onbStop()}catch(e){}S.state='pause';$('hud').hidden=true;$('menu').hidden=true;
     $('pauseOv').hidden=false;engStop();for(const k in K)K[k]=0;pd=null;
     if(window.__closePanels)window.__closePanels()}
   else if(S.state=='pause')resume()}
@@ -1059,8 +1090,8 @@ cv.addEventListener('pointerdown',e=>{if(S.state!='play')return;
   if(e.pointerType=='mouse'){if(save.cur){if(e.button==2)overdrive();else phase()}return}
   pd={x:e.clientX,y:e.clientY,sx:sx,sy:sy};tx=sx;ty=sy;S.touch=1});
 addEventListener('pointermove',e=>{
-  if(e.pointerType=='mouse'){if(save.cur&&S.state=='play'){tx=clamp((e.clientX/innerWidth-.5)*14.8,-7,7);ty=clamp(-(e.clientY/innerHeight-.5)*7.8,-3.6,3.6);S.touch=1}return}
-  if(!pd||!S.touch)return;tx=clamp(pd.sx+(e.clientX-pd.x)*.035,-7,7);ty=clamp(pd.sy-(e.clientY-pd.y)*.035,-3.6,3.6)});
+  if(e.pointerType=='mouse'){if(save.cur&&S.state=='play'){const sn=window.__sens||1,nx=(e.clientX/innerWidth-.5)*2,ny=-(e.clientY/innerHeight-.5)*2;tx=clamp(Math.sign(nx)*Math.pow(Math.abs(nx),1/sn)*7.4,-7,7);ty=clamp(Math.sign(ny)*Math.pow(Math.abs(ny),1/sn)*3.9,-3.6,3.6);S.touch=1}return}
+  if(!pd||!S.touch)return;const sn=window.__sens||1;tx=clamp(pd.sx+(e.clientX-pd.x)*.035*sn,-7,7);ty=clamp(pd.sy-(e.clientY-pd.y)*.035*sn,-3.6,3.6)});
 addEventListener('pointerup',()=>pd=null);addEventListener('pointercancel',()=>pd=null);addEventListener('blur',()=>{for(const k in K)K[k]=0;pd=null;if(!save.cur)S.touch=0;if(S.state=='play')pause();
   else if(S.state=='count'){S.state='pause';$('countOv').hidden=true;$('pauseOv').hidden=false}});
 function ccUI(){$('cc').textContent=save.cur?'Cursor':'Keyboard / touch';cv.style.cursor=save.cur?'crosshair':'default'}
@@ -1074,7 +1105,7 @@ const DOC={
 about:`<h3>VOID SHIFT</h3>
 <p>VOID SHIFT is a 3D endless space-survival arcade game for desktop and mobile browsers. You fly down a tunnel of asteroids, energy barriers and spinning lasers from a third-person chase camera, collect energy fragments and rare cores, chain near-miss combos and push through six sectors, from Open space to The Deep Void, before your hull gives out.</p>
 <h4>How to play</h4>
-<ul><li>Steer with WASD or the arrow keys, drag on touch, or press C to follow the cursor.</li><li>Phase Shift (Space) lets you pass through hazards for 1.2 seconds, with a 9 second cooldown.</li><li>Overdrive (Shift) spends 40 energy for 4 seconds of extra speed and double score.</li><li>Each shield diamond absorbs one hit. Every 40 fragments adds one, up to two.</li><li>Pause with P or Esc.</li></ul>
+<ul><li>Steer with WASD or the arrow keys, drag on touch, or press C to follow the cursor.</li><li>Phase Shift (Space) lets you pass through hazards for 1.2 seconds, with a 9 second cooldown.</li><li>Overdrive (Shift) spends 40 energy for 4 seconds of extra speed and double score.</li><li>Each shield diamond absorbs one hit. Every 40 fragments adds one, up to two.</li><li>Pause with P or Esc.</li><li>Cursor sensitivity (0.5x-2.0x) can be adjusted in Settings; it applies to cursor control and drag steering.</li></ul>
 <h4>Modes and ships</h4>
 <ul><li>Endless: fly as far as you can while the void gets harder.</li><li>Sector run: clear the first three sectors to win.</li><li>Hardcore: no shield, faster ships and double fragments.</li><li>Four ships, V-01 Phantom, V-02 Eclipse, V-03 Courageous and V-04 Bulwark, unlock with fragments. They are cosmetic and play the same. Every run banks its fragments plus a bonus for distance and sectors reached.</li></ul>
 <h4>About the developer</h4>
@@ -1247,7 +1278,9 @@ ccUI();requestAnimationFrame(loop);loadModels();
    [...$('dots').children].forEach((d,k)=>{
      d.className=(k==i?'on':'')+(!save.own[k]?' lock':'')});
    const buy=$('buy');
-   if(own){buy.disabled=false;buy.textContent='Fly this ship'}
+   if(own&&window.__modelReady&&!window.__modelReady(i)){buy.disabled=true;buy.textContent='Loading ship\u2026';
+     if(window.__ensureModel)window.__ensureModel(i).then(()=>{if(save.ship==i)window.__garageUI()})}
+   else if(own){buy.disabled=false;buy.textContent='Fly this ship'}
    else if(save.frag>=COST[i]){buy.disabled=false;buy.textContent='Unlock for '+COST[i]+' ◆'}
    else{buy.disabled=true;buy.textContent='Need '+(COST[i]-save.frag)+' more ◆'}
  };
@@ -1322,6 +1355,140 @@ ccUI();requestAnimationFrame(loop);loadModels();
    if(t&&!['snd','bph','bod','burger','garageBtn','drawerX','garageX','buy'].includes(t.id))uiClick()});
 
  try{window.__garageUI()}catch(e){} window.__menuChrome();refreshData();
+})();
+</script>
+<style>
+#onb{position:fixed;inset:auto 0 13% 0;z-index:200;display:flex;justify-content:center;pointer-events:none;padding:0 16px}
+#onb[hidden]{display:none!important}
+#onb .card{display:flex;align-items:center;gap:16px;background:linear-gradient(145deg,rgba(43,18,76,.96),rgba(17,33,45,.96));border:1.5px solid #854F6C;border-radius:16px;padding:14px 20px 16px;color:#FBE4D8;box-shadow:0 14px 44px rgba(0,0,0,.6),inset 0 1px 0 rgba(251,228,216,.14);max-width:min(92vw,460px);opacity:0;transform:translateY(14px) scale(.97);transition:opacity .32s ease,transform .32s cubic-bezier(.2,.9,.3,1.2)}
+#onb.show .card{opacity:1;transform:none}
+#onb .ic{flex:0 0 auto;width:58px;height:58px;border-radius:14px;background:rgba(25,0,25,.55);border:1px solid rgba(223,182,178,.35);display:flex;align-items:center;justify-content:center}
+#onb .ic svg{width:44px;height:44px;overflow:visible}
+#onb .tx{text-align:left;min-width:0}
+#onb .tt{font-size:clamp(16px,2.6vw,20px);font-weight:700;letter-spacing:.02em;line-height:1.2}
+#onb .ds{font-size:clamp(13px,2.2vw,15px);line-height:1.45;color:#DFB6B2;margin-top:3px}
+#onb .ds b{color:#FFBE5A;font-weight:700}
+#onb .dots{display:flex;gap:6px;margin-top:9px}
+#onb .dots i{width:18px;height:4px;border-radius:2px;background:rgba(155,168,171,.35);transition:background .3s}
+#onb .dots i.on{background:#DFB6B2}
+#onb .slide{animation:onbSlide 1.15s ease-in-out infinite alternate}
+@keyframes onbSlide{from{transform:translateX(-7px)}to{transform:translateX(7px)}}
+#onb .spin{transform-origin:32px 32px;animation:onbSpin 5s linear infinite}
+@keyframes onbSpin{to{transform:rotate(360deg)}}
+#onb .pulse{transform-origin:32px 32px;animation:onbPulse 1.3s ease-in-out infinite}
+@keyframes onbPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.14)}}
+@media (prefers-reduced-motion:reduce){#onb .card{transition:none}#onb .slide,#onb .spin,#onb .pulse{animation:none}}
+.sensWrap{display:flex;align-items:center;gap:9px}
+.sensWrap input[type=range]{width:112px}
+#sensVal{font-size:13px;color:var(--cream);min-width:38px;text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<div id="onb" hidden role="status" aria-live="polite"><div class="card">
+<div class="ic" id="onbIcon"></div>
+<div class="tx"><div class="tt" id="onbTitle"></div><div class="ds" id="onbDesc"></div>
+<div class="dots"><i id="onbD0"></i><i id="onbD1"></i><i id="onbD2"></i></div></div>
+</div></div>
+<script>
+/* Sequential starter tutorial (first 3 runs): steer -> dodge when the
+   first hazard approaches -> collect when the first fragment nears.
+   Pure inline SVG icons, no emoji. pointer-events:none, grace period so
+   the launch tap cannot dismiss a step, and every entry point is guarded
+   so tutorial code can never break gameplay. */
+(function(){
+var TOUCH=(window.matchMedia&&matchMedia('(pointer:coarse)').matches)||'ontouchstart' in window;
+var ICONS={
+ steer:'<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><g class="slide"><path d="M32 8 L40 24 L35 24 L35 40 L29 40 L29 24 L24 24 Z" fill="#DFB6B2" transform="rotate(90 32 32)"/></g><path d="M6 32 H16 M48 32 H58" stroke="#854F6C" stroke-width="3" stroke-linecap="round"/><path d="M12 25 L5 32 L12 39 M52 25 L59 32 L52 39" stroke="#FFBE5A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+ dodge:'<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><g class="spin"><polygon points="32,6 48,14 56,30 48,48 30,57 14,48 7,30 15,13" fill="#4A5C6A" stroke="#9BA8AB" stroke-width="2.5" stroke-linejoin="round"/><circle cx="26" cy="26" r="5" fill="#253745"/><circle cx="41" cy="38" r="4" fill="#253745"/><circle cx="38" cy="19" r="3" fill="#253745"/></g><path d="M14 58 C24 50 40 50 50 58" stroke="#FFBE5A" stroke-width="3" stroke-linecap="round" stroke-dasharray="1 6"/></svg>',
+ collect:'<svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><g class="pulse"><polygon points="32,7 47,32 32,57 17,32" fill="#FFB84D" stroke="#FFF6E0" stroke-width="2.5" stroke-linejoin="round"/><polygon points="32,19 40,32 32,45 24,32" fill="#FFF6E0"/></g><circle cx="32" cy="32" r="27" stroke="#854F6C" stroke-width="2" stroke-dasharray="3 6" fill="none"/></svg>'};
+var STEPS=[
+ {icon:'steer',title:'Steer your ship',
+  desc:TOUCH?'Drag anywhere to move your ship.':'<b>W A S D</b> / arrow keys, or drag, to move your ship.'},
+ {icon:'dodge',title:'Dodge the asteroids',
+  desc:'Steer into the open gap. Boxed in? '+(TOUCH?'Tap the <b>Phase</b> button':'Press <b>Space</b>')+' to phase through.'},
+ {icon:'collect',title:'Collect fragments',
+  desc:'Fly through the amber diamonds to bank <b>fragments</b> and unlock new ships.'}];
+var el=null,active=false,step=-1,visible=false,shownAt=0,timer=null;
+function $(id){return document.getElementById(id)}
+function hideCard(){visible=false;if(el){el.classList.remove('show');
+  setTimeout(function(){if(!visible&&el)el.hidden=true},340)}}
+function showStep(i){
+  step=i;visible=true;shownAt=Date.now();
+  try{
+    $('onbIcon').innerHTML=ICONS[STEPS[i].icon];
+    $('onbTitle').textContent=STEPS[i].title;
+    $('onbDesc').innerHTML=STEPS[i].desc;
+    for(var k=0;k<3;k++)$('onbD'+k).className=k<=i?'on':'';
+    el.hidden=false;
+    requestAnimationFrame(function(){requestAnimationFrame(function(){if(visible)el.classList.add('show')})});
+  }catch(e){}
+  clearTimeout(timer);
+  timer=setTimeout(function(){advance()},3800);
+}
+function advance(){
+  clearTimeout(timer);
+  if(!active)return;
+  hideCard();
+  if(step>=2){active=false;step=-1}
+  /* steps 0->1 and 1->2 wait for their world trigger in __onbTick */
+}
+function onInput(e){
+  try{
+    if(!active||!visible)return;
+    if(Date.now()-shownAt<1200)return; /* grace: launch tap / first drag */
+    if(e&&e.type=='keydown'&&!/^(Key[WASD]|Arrow|Space)/.test(e.code||''))return;
+    advance();
+  }catch(err){}
+}
+addEventListener('pointerdown',onInput);
+addEventListener('keydown',onInput);
+window.__onb=function(){
+  try{
+    var n=0;try{n=parseInt(localStorage.getItem('voidshift-onb-runs')||'0',10)||0}catch(e){}
+    if(n>=3){active=false;return}
+    try{localStorage.setItem('voidshift-onb-runs',String(n+1))}catch(e){}
+    el=$('onb');if(!el){active=false;return}
+    active=true;showStep(0);
+  }catch(e){active=false}
+};
+window.__onbTick=function(items){
+  try{
+    if(!active||!items)return;
+    var hzNear=false,hzClose=false,frNear=false;
+    for(var i=0;i<items.length;i++){
+      var it=items[i],z=it.m&&it.m.position?it.m.position.z:0;
+      if(it.d)continue;
+      if(it.hz){if(z>-78&&z<-18)hzNear=true;if(z>-38&&z<-6)hzClose=true}
+      else if(it.k=='f'||it.k=='c'){if(z>-78&&z<-18)frNear=true}
+    }
+    if(step==0&&hzClose&&Date.now()-shownAt>900){showStep(1);return}
+    if(step==0&&!visible&&hzNear){showStep(1);return}
+    if(step==1&&!visible&&frNear){showStep(2);return}
+    /* fragment arrived before dodge step finished: queue it right after */
+    if(step==1&&visible&&frNear&&Date.now()-shownAt>2600){showStep(2)}
+  }catch(e){}
+};
+window.__onbStop=function(){
+  try{active=false;step=-1;clearTimeout(timer);hideCard()}catch(e){}
+};
+
+/* Cursor sensitivity: 0.5x-2.0x, persisted, applied to cursor-control
+   mapping and drag steering via window.__sens (read in pointermove). */
+(function(){
+  var sens=1;
+  try{var v=parseFloat(localStorage.getItem('voidshift-sens'));if(v>=.5&&v<=2)sens=v}catch(e){}
+  window.__sens=sens;
+  var el2=document.getElementById('sens'),val=document.getElementById('sensVal');
+  if(!el2||!val)return;
+  function paint(){el2.value=Math.round(sens*100);val.textContent=sens.toFixed(1)+'x'}
+  paint();
+  el2.addEventListener('input',function(){
+    sens=Math.min(2,Math.max(.5,(parseInt(el2.value,10)||100)/100));
+    window.__sens=sens;val.textContent=sens.toFixed(1)+'x';
+    try{localStorage.setItem('voidshift-sens',String(sens))}catch(e){}
+  });
+  el2.addEventListener('change',function(){
+    try{window.__toast&&window.__toast('<b>&#10003;</b> Settings saved')}catch(e){}
+  });
+})();
 })();
 </script>
 </body>
